@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EDM Chord Lab</title>
+<meta name="claude:search" content="A chord practice tool for any MIDI keyboard or synth. Pick a minor key and an EDM-style chord progression, see each chord's voicing lit up on an on-screen keyboard sized to match yours, play it over MIDI and get instant right or wrong feedback. Includes a live chord namer, a palette of every chord in the key and a supersaw preview. Similar to a chord trainer or piano chord finder.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a synth front panel at a gig: direct, playful, no fuss
+   IDEA: a hardware synth front panel: orange panel, keys, LED-style readout
+   PICTURE: a big keyboard lighting the target chord and your fingers
+   COLOUR+TYPE: hardware orange, warm near-black, cream keys, electric blue; Chakra Petch + Barlow
+   LAYOUT: orange panel (readout, keys, progression), then dark controls and chord palette */
+:root{color-scheme:dark;--or:#ff5a1f;--orD:#e8490f;--ink:#1a1210;--bg:#1e1613;--card:#2a201c;--ln:#4a3a33;--cr:#f6efe6;--mut:#b9aaa0;--bl:#3b6cff;--rd:#e11d48}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--cr);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Chakra Petch",Barlow,sans-serif;font-weight:600;line-height:1.05;margin:0}
+.band{padding:clamp(20px,4vw,48px) max(5vw,16px)}.in{max-width:1240px;margin:0 auto}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid transparent;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--bl);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<section class="band panel"><style>
+.panel{background:var(--or);color:var(--ink)}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.top h1{font-size:20px}
+#status{font-size:14px;background:var(--ink);color:var(--cr);padding:6px 14px;border-radius:999px;max-width:100%}
+.read{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 24px;align-items:end;margin-bottom:14px}
+.big{font-size:clamp(52px,9vw,96px)}
+.sub{font-size:17px;font-weight:600}
+.play{text-align:right;font-size:15px;font-weight:500}.play .big{font-size:clamp(28px,4vw,40px)}
+.kb{position:relative;height:clamp(150px,24vw,240px);border-radius:10px}.kb svg{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.kb.hit{animation:hit .45s}@keyframes hit{from{box-shadow:0 0 0 6px var(--bl)}}
+.prog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.ch{background:var(--orD);color:var(--ink);text-align:left;padding:10px 12px;min-height:74px;border-radius:12px}
+.ch b{display:block;font-family:"Chakra Petch",Barlow,sans-serif;font-size:clamp(18px,3vw,26px);line-height:1.1}
+.ch span{font-size:14px;font-weight:500}
+.ch.done{background:#ffc9b0}.ch.cur{background:var(--ink);color:var(--cr)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;font-size:15px;font-weight:500}
+@media(max-width:600px){.read{grid-template-columns:1fr}.play{text-align:left}.prog{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<div class="in">
+ <div class="top"><h1>EDM Chord Lab</h1><div id="status">Starting MIDI…</div></div>
+ <div class="read">
+  <div><div class="big" id="name">Am</div><div class="sub" id="detail">i · A C E</div></div>
+  <div class="play"><div>You're playing</div><div class="big" id="you">—</div></div>
+ </div>
+ <div class="kb" id="kb"><svg id="svg" role="img" aria-label="Keyboard: dots mark the target chord, coloured keys are the notes you hold"></svg></div>
+ <div class="prog" id="prog"></div>
+ <div class="meta"><span id="tip"></span></div>
+ <div class="meta"><span>Loops: <b id="loops">0</b></span><span>Last loop: <b id="ltime">–</b></span><span>Wrong notes: <b id="wrong">0</b></span></div>
+</div></section>
+
+<section class="band"><style>
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;align-items:end}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+select{background:var(--card);color:var(--cr);border-color:var(--ln);width:100%}
+.tg{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.tg input{width:22px;height:22px;accent-color:var(--or)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.pri{background:var(--or);color:var(--ink);font-weight:600}.sec{background:var(--card);color:var(--cr);border-color:var(--ln)}
+</style>
+<div class="in">
+ <div class="ctl">
+  <label class="f">Key (minor)<select id="key"></select></label>
+  <label class="f">Progression<select id="pg"></select></label>
+  <label class="f">Keyboard size<select id="size"></select></label>
+  <label class="f">Send previews to (MIDI ch 1)<select id="out"><option value="">Nothing (browser only)</option></select></label>
+  <label class="tg"><input type="checkbox" id="bass"> Left-hand bass root</label>
+  <label class="tg"><input type="checkbox" id="len"> 5th optional on big chords</label>
+  <label class="tg"><input type="checkbox" id="snd"> Browser synth sound</label>
+ </div>
+ <div class="btns"><button class="pri" id="listen">▶ Listen to progression</button><button class="sec" id="hear">Hear this chord</button><button class="sec" id="reset">Reset loop</button><button class="sec" id="panic">Panic: all notes off</button></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><style>
+.ph{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.ph h2{font-size:28px}
+.seg{display:flex;gap:6px}.seg button{background:var(--card);color:var(--cr);border-color:var(--ln)}.seg button.on{background:var(--cr);color:var(--ink)}
+.pal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.pal button{background:var(--card);color:var(--cr);border-color:var(--ln);min-height:66px;padding:6px;display:grid;place-items:center;line-height:1.15}
+.pal button.on{border-color:var(--bl)}
+.pal b{font-family:"Chakra Petch",Barlow,sans-serif;font-size:20px}.pal span{font-size:13px;color:var(--mut)}
+.notes{color:var(--mut);font-size:15px;max-width:72ch;margin:18px 0 0}
+@media(max-width:700px){.pal{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+<div class="in">
+ <div class="ph"><h2>Every chord in the key</h2><div class="seg"><button id="fl3">Triads</button><button id="fl7">7ths</button></div></div>
+ <div class="pal" id="pal"></div>
+ <p class="notes">Plug in any USB MIDI keyboard or synth, set Keyboard size to match, and let Chrome use MIDI devices when it asks. A chord counts when exactly its notes are down, in any octave or inversion. The dots show the voicing that moves least from the previous chord, which is the smoothest way to play the loop. If you shift octaves on your keyboard, the drawn keys follow. With no keyboard handy, click keys to latch them, or use A W S E D F T G Y H U J K on your computer keyboard. Clicking a chord in the palette sets it as a one-off target.</p>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SH=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],FL=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const flatKey=p=>[0,2,3,5,7,10].includes(p);
+const nm=(p,f)=>(f?FL:SH)[((p%12)+12)%12];
+const Q={m7:[0,3,7,10],'':[0,4,7],m:[0,3,7],'7':[0,4,7,10],maj7:[0,4,7,11],m9:[0,3,7,10,14],maj9:[0,4,7,11,14],'9':[0,4,7,10,14],add9:[0,4,7,14],madd9:[0,3,7,14],sus2:[0,2,7],sus4:[0,5,7],'7sus4':[0,5,7,10],'6':[0,4,7,9],m6:[0,3,7,9],m7b5:[0,3,6,10],dim:[0,3,6],dim7:[0,3,6,9],aug:[0,4,8],'5':[0,7]};
+const qn=q=>q==='m7b5'?'m7♭5':q;
+const PROGS=[
+ {n:'Festival anthem',t:'Big-room and progressive house staple: four plain triads that sound huge on a supersaw.',c:[[0,'m','i'],[8,'','VI'],[3,'','III'],[10,'','VII']]},
+ {n:'Trance build',t:'The lift into the drop: VI and VII climb back home to i.',c:[[8,'','VI'],[10,'','VII'],[0,'m','i'],[7,'m','v']]},
+ {n:'Future bass',t:'Lush 7ths and a 9th. Play them as slow swells with a long release.',c:[[8,'maj7','VImaj7'],[10,'','VII'],[7,'m7','v7'],[0,'m9','i9']]},
+ {n:'Deep house stabs',t:'Short, staccato 9ths and 7ths. Keep the hand shape and slide it.',c:[[0,'m9','i9'],[5,'m9','iv9'],[8,'maj7','VImaj7'],[7,'m7','v7']]},
+ {n:'Dark techno',t:'The Phrygian ♭II gives instant menace. Try it with a bright bell or FM patch.',c:[[0,'m','i'],[1,'','♭II'],[0,'m','i'],[10,'','VII']]},
+ {n:'Outrun',t:'Synthwave drive. Hold the chords and let your synth’s arpeggiator run them.',c:[[0,'m','i'],[5,'m','iv'],[8,'','VI'],[10,'','VII']]},
+ {n:'Sus house',t:'Suspended and add9 chords: open, unresolved and very melodic.',c:[[0,'sus2','isus2'],[8,'add9','VIadd9'],[3,'','III'],[10,'sus4','VIIsus4']]}];
+const SC=[0,2,3,5,7,8,10],RO=['i','ii°','III','iv','v','VI','VII'],RO7=['i7','iiø7','IIImaj7','iv7','v7','VImaj7','VII7'];
+const SIZES=[[25,0,48],[27,0,48],[32,5,53],[37,0,48],[49,0,36],[61,0,36]]; // keys, starting pitch class, default lowest note
+let st={key:9,pg:0,bass:true,len:true,snd:true,base:48,fl:3,out:'',size:37};
+try{Object.assign(st,JSON.parse(localStorage.getItem('edmchordlab')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('edmchordlab',JSON.stringify(st))}catch(e){}};
+const fl=()=>flatKey(st.key);
+const N=()=>st.size,WN=()=>Math.min(27,N()),wlo=()=>Math.min(Math.max(st.base,48),st.base+N()-WN());
+const noteName=n=>nm(n,fl())+(Math.floor(n/12)-1);
+let chords=[],voic=[],step=0,ovr=null,armed=true,advT=0,loops=0,wrong=0,loopStart=null,lastLoop=null,err='Starting MIDI…',last='',ma=null,listening=false,lt=[],offT=[];
+const midiHeld=new Set(),qwHeld=new Set(),latch=new Set(),sent=new Set(),qmap={};
+
+function mk(off,q,ro){const r=(st.key+off)%12,f=off===1||fl(),pcs=[...new Set(Q[q].map(i=>(r+i)%12))];
+ const opt=st.len&&pcs.length>=4&&Q[q].includes(7)?[(r+7)%12]:[];
+ return{r,q,ro,pcs,opt,name:nm(r,f)+qn(q),notes:Q[q].map(i=>nm(r+i,f)).join(' ')}}
+function palChord(d){const k=st.fl===3?3:4,iv=[...Array(k)].map((_,j)=>{const x=d+2*j;return SC[x%7]+12*Math.floor(x/7)-SC[d]});
+ const key=iv.map(i=>i%12).sort((a,b)=>a-b).join();
+ const q=Object.keys(Q).find(q=>Q[q].length===k&&Q[q].map(i=>i%12).sort((a,b)=>a-b).join()===key);
+ return mk(SC[d],q,(k===3?RO:RO7)[d])}
+function nameOf(notes){if(!notes.length)return'—';const s=[...new Set(notes.map(n=>n%12))];if(s.length===1)return nm(s[0],fl());
+ const bass=notes[0]%12,sk=[...s].sort((a,b)=>a-b).join();let alt=null;
+ for(const r of[bass,...s.filter(p=>p!==bass)])for(const q in Q){const t=[...new Set(Q[q].map(i=>(r+i)%12))];
+  if(t.length===s.length&&t.sort((a,b)=>a-b).join()===sk){const n=nm(r,fl())+qn(q);if(r===bass)return n;alt=alt||n+'/'+nm(bass,fl())}}
+ return alt||s.map(p=>nm(p,fl())).join(' ')}
+
+// voicings: every close-position inversion plus root-position stacks, scored by movement from the last chord
+function cands(c,lo,hi,min){const out=[];
+ for(const s of c.pcs){const ord=[...c.pcs].sort((a,b)=>((a-s+12)%12)-((b-s+12)%12));
+  for(let n=lo;n<=hi;n++){if(n%12!==s||n<=min)continue;const v=[n];for(const p of ord.slice(1)){let x=v[v.length-1]+1;while(x%12!==p)x++;v.push(x)}if(v[v.length-1]<=hi)out.push(v)}}
+ for(let n=lo;n<=hi;n++){if(n%12!==c.r||n<=min)continue;const v=[...new Set(Q[c.q].map(i=>n+i))];if(v[v.length-1]<=hi)out.push(v)}
+ return out}
+const near=(a,b)=>a.reduce((s,x)=>s+Math.min(...b.map(y=>Math.abs(x-y))),0);
+function voiceOne(c,prev){const lo=wlo(),hi=lo+WN()-1,ctr=st.bass?lo+18:lo+14,b=st.bass?lo+((c.r-lo)%12+12)%12:-1;let best=[],bc=1e9;
+ for(const v of cands(c,st.bass?lo+9:lo,hi,b)){const m=v.reduce((a,x)=>a+x,0)/v.length,k=(near(v,prev||[ctr])+near(prev||[ctr],v))/2+.35*Math.abs(m-ctr)+.15*(v[v.length-1]-v[0]);if(k<bc){bc=k;best=v}}
+ return{up:best,v:st.bass?[b,...best]:best}}
+function build(){const P=PROGS[st.pg]||PROGS[0];chords=P.c.map(([o,q,ro])=>mk(o,q,ro));let prev=null;
+ for(let pass=0;pass<2;pass++)voic=chords.map(c=>{const r=voiceOne(c,prev);prev=r.up;return r});
+ if(step>=chords.length)step=0;if(ovr){ovr.c=palChord(ovr.d);ovr.v=voiceOne(ovr.c,null).v}
+ $('tip').textContent=P.t;draw()}
+const tgt=()=>!voic.length?{c:{pcs:[],opt:[],name:'',ro:'',notes:''},v:[]}:ovr?{c:ovr.c,v:ovr.v}:{c:chords[step],v:voic[step].v};
+const held=()=>[...new Set([...midiHeld,...qwHeld,...latch])].sort((a,b)=>a-b);
+
+// drawing
+const svg=$('svg'),BLK=[1,3,6,8,10];
+function drawKb(){const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const ww=W/[...Array(N())].filter((_,k)=>!BLK.includes((st.base+k)%12)).length,t=tgt(),tv=new Set(t.v),h=new Set(held()),pc=t.c.pcs,r=Math.min(ww*.28,11);let wi=0,wh='',bl='';
+ for(let k=0;k<N();k++){const n=st.base+k,on=h.has(n),fill=on?(pc.includes(n%12)?'var(--bl)':'var(--rd)'):'';
+  if(!BLK.includes(n%12)){const x=wi*ww;
+   wh+=`<g data-n="${n}"><rect x="${x+1}" y="0" width="${ww-2}" height="${H}" rx="6" fill="${fill||'var(--cr)'}"/>`+
+    (tv.has(n)?`<circle cx="${x+ww/2}" cy="${H-30}" r="${r}" fill="${on?'var(--cr)':'var(--bl)'}"/>`:'')+
+    (n%12===0?`<text x="${x+ww/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="${on?'var(--cr)':'#8a7a70'}">${noteName(n)}</text>`:'')+'</g>';wi++}
+  else{const x=wi*ww-ww*.32,bh=H*.6;
+   bl+=`<g data-n="${n}"><rect x="${x}" y="0" width="${ww*.64}" height="${bh}" rx="4" fill="${fill||'var(--ink)'}"/>`+
+    (tv.has(n)?`<circle cx="${x+ww*.32}" cy="${bh-18}" r="${Math.min(r,ww*.24)}" fill="${on?'var(--cr)':'var(--bl)'}"/>`:'')+'</g>'}}
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=wh+bl}
+function midiStatus(){const ins=ma?[...ma.inputs.values()].filter(i=>i.state==='connected').map(i=>i.name):[],rg=`keys ${noteName(st.base)}–${noteName(st.base+N()-1)}`;
+ $('status').textContent=ma?`MIDI in: ${ins.join(', ')||'nothing connected yet'} · ${rg}${last?' · last '+last:''}`:`${err} · ${rg}`}
+function draw(){const t=tgt(),h=held();
+ $('name').textContent=t.c.name;$('detail').textContent=`${t.c.ro} · ${t.c.notes}${t.c.opt.length?' (5th optional)':''}`;$('you').textContent=nameOf(h);
+ $('prog').innerHTML=chords.map((c,i)=>`<button class="ch${!ovr&&i===step?' cur':''}${i<step?' done':''}" data-i="${i}"><b>${c.name}</b><span>${c.ro} · ${c.notes}</span></button>`).join('');
+ $('pal').innerHTML=SC.map((o,d)=>{const c=palChord(d);return`<button data-d="${d}" class="${ovr&&ovr.d===d?'on':''}"><b>${c.name}</b><span>${c.ro}</span></button>`}).join('');
+ $('loops').textContent=loops;$('wrong').textContent=wrong;$('ltime').textContent=lastLoop==null?'–':lastLoop.toFixed(1)+' s';
+ drawKb();midiStatus()}
+const ro=new ResizeObserver(drawKb);ro.observe(svg);
+
+// practice logic
+function fit(n){let b=st.base;while(n<b&&b>=12)b-=12;while(n>b+N()-1&&b<=84)b+=12;if(b!==st.base){st.base=b;save();build()}}
+function noteOn(n,set){fit(n);set.add(n);if(!tgt().c.pcs.includes(n%12))wrong++;if(loopStart==null)loopStart=performance.now();evaluate()}
+function noteOff(n,set){set.delete(n);evaluate()}
+function evaluate(){const h=held(),H=new Set(h.map(n=>n%12)),c=tgt().c;
+ const ok=h.length>0&&[...H].every(p=>c.pcs.includes(p))&&c.pcs.every(p=>H.has(p)||c.opt.includes(p));
+ clearTimeout(advT);if(!ok)armed=true;else if(armed)advT=setTimeout(()=>{armed=false;success()},120);draw()}
+function success(){if(ovr)ovr=null;else if(++step>=chords.length){step=0;loops++;if(loopStart!=null)lastLoop=(performance.now()-loopStart)/1000;loopStart=null}
+ const kb=$('kb');kb.classList.remove('hit');void kb.offsetWidth;kb.classList.add('hit');evaluate()}
+
+// sound: small supersaw in the browser, and/or a hardware synth over MIDI
+let ac=null,bus=null;
+function mkBus(){if(bus)try{bus.disconnect()}catch(e){}bus=ac.createGain();bus.gain.value=.5;const comp=ac.createDynamicsCompressor(),d=ac.createDelay(1),fb=ac.createGain(),wet=ac.createGain();
+ d.delayTime.value=.375;fb.gain.value=.28;wet.gain.value=.2;bus.connect(comp);bus.connect(d);d.connect(fb);fb.connect(d);d.connect(wet);wet.connect(comp);comp.connect(ac.destination)}
+function ensureAudio(){try{if(!ac){ac=new AudioContext();mkBus()}ac.resume()}catch(e){}}
+function voice(n,t,d){const f=440*2**((n-69)/12),g=ac.createGain(),lp=ac.createBiquadFilter();lp.type='lowpass';lp.Q.value=3;
+ lp.frequency.setValueAtTime(400,t);lp.frequency.exponentialRampToValueAtTime(4000,t+.04);lp.frequency.setTargetAtTime(1500,t+.04,.25);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.1,t+.012);g.gain.setTargetAtTime(.07,t+.012,.2);g.gain.setTargetAtTime(0,t+d,.12);
+ for(const c of[-10,0,10]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=c;o.connect(lp);o.start(t);o.stop(t+d+1)}lp.connect(g);g.connect(bus)}
+const outPort=()=>{const o=ma&&st.out?ma.outputs.get(st.out):null;return o&&o.state==='connected'?o:null};
+function playV(v,ms){if(st.snd&&ac)v.forEach(n=>voice(n,ac.currentTime,ms/1000));const o=outPort();
+ if(o){v.forEach(n=>{try{o.send([0x90,n,90]);sent.add(n)}catch(e){}});
+  offT.push(setTimeout(()=>v.forEach(n=>{try{o.send([0x80,n,0])}catch(e){}sent.delete(n)}),ms))}}
+function allOff(){offT.forEach(clearTimeout);offT=[];const o=outPort();if(o)try{sent.forEach(n=>o.send([0x80,n,0]));o.send([0xB0,123,0])}catch(e){}sent.clear();if(ac)mkBus()}
+function stopListen(){lt.forEach(clearTimeout);lt=[];listening=false;$('listen').textContent='▶ Listen to progression'}
+
+// MIDI in/out, hot-plug safe; echoes of our own preview notes are ignored
+function onMsg(e){const[s,n,v]=e.data,c=s&0xf0;
+ if(c===0x90&&v>0){if(sent.has(n))return;last=`${noteName(n)} vel ${v} ch ${(s&15)+1}`;noteOn(n,midiHeld)}
+ else if(c===0x80||(c===0x90&&v===0)){if(!sent.has(n))noteOff(n,midiHeld)}
+ else if(c===0xB0&&(n===123||n===120)){midiHeld.clear();evaluate()}}
+function bind(){for(const i of ma.inputs.values())i.onmidimessage=onMsg;const sel=$('out');sel.textContent='';
+ const o0=document.createElement('option');o0.value='';o0.textContent='Nothing (browser only)';sel.append(o0);
+ for(const o of ma.outputs.values()){if(o.state!=='connected')continue;const op=document.createElement('option');op.value=o.id;op.textContent=o.name;sel.append(op)}
+ sel.value=outPort()?st.out:'';midiStatus()}
+async function midiInit(){if(!navigator.requestMIDIAccess){err='No Web MIDI in this browser: use Chrome';midiStatus();return}
+ try{ma=await navigator.requestMIDIAccess({sysex:false});ma.onstatechange=bind;bind()}
+ catch(e){err=(window.top!==window?'MIDI isn’t allowed inside an embedded view: open the downloaded HTML file directly in Chrome':'MIDI permission refused: allow “MIDI devices” in Chrome’s site settings for this page')+` (${e.name}); clicks and QWERTY still work`;midiStatus()}}
+
+// controls
+$('key').innerHTML=[...Array(12)].map((_,p)=>`<option value="${p}">${nm(p,flatKey(p))} minor</option>`).join('');
+$('pg').innerHTML=PROGS.map((p,i)=>`<option value="${i}">${p.n}</option>`).join('');
+if(!SIZES.some(z=>z[0]===st.size))st.size=37;
+$('size').innerHTML=SIZES.map(z=>`<option value="${z[0]}">${z[0]} keys (${nm(z[1],0)}–${nm(z[1]+z[0]-1,0)})</option>`).join('');$('size').value=st.size;
+$('size').onchange=e=>{const z=SIZES.find(z=>z[0]===+e.target.value);st.size=z[0];st.base=z[2];save();build()};
+$('key').value=st.key;$('pg').value=st.pg;$('bass').checked=st.bass;$('len').checked=st.len;$('snd').checked=st.snd;
+$('key').onchange=e=>{st.key=+e.target.value;save();build()};
+$('pg').onchange=e=>{st.pg=+e.target.value;step=0;ovr=null;loopStart=null;save();build()};
+$('bass').onchange=e=>{st.bass=e.target.checked;save();build()};
+$('len').onchange=e=>{st.len=e.target.checked;save();build()};
+$('snd').onchange=e=>{st.snd=e.target.checked;save()};
+$('out').onchange=e=>{st.out=e.target.value;save()};
+const setFl=f=>{st.fl=f;save();$('fl3').className=f===3?'on':'';$('fl7').className=f===7?'on':'';if(ovr){ovr.c=palChord(ovr.d);ovr.v=voiceOne(ovr.c,null).v}if(voic.length)draw()};
+$('fl3').onclick=()=>setFl(3);$('fl7').onclick=()=>setFl(7);
+$('hear').onclick=()=>{ensureAudio();playV(tgt().v,1400)};
+$('reset').onclick=()=>{step=0;loops=0;wrong=0;loopStart=null;lastLoop=null;ovr=null;draw()};
+$('panic').onclick=()=>{stopListen();allOff();midiHeld.clear();qwHeld.clear();latch.clear();evaluate()};
+$('listen').onclick=()=>{if(listening){stopListen();allOff();return}ensureAudio();listening=true;ovr=null;$('listen').textContent='■ Stop';const bar=2000,L=chords.length;
+ for(let r=0;r<2;r++)chords.forEach((c,i)=>lt.push(setTimeout(()=>{step=i;draw();playV(voic[i].v,bar*.92)},(r*L+i)*bar)));
+ lt.push(setTimeout(()=>{stopListen();step=0;draw()},2*L*bar))};
+$('prog').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;step=+b.dataset.i;ovr=null;armed=true;ensureAudio();playV(voic[step].v,1200);evaluate()};
+$('pal').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d,c=palChord(d);ovr={d,c,v:voiceOne(c,tgt().v.slice(st.bass?1:0)).v};armed=true;ensureAudio();playV(ovr.v,1200);evaluate()};
+svg.onclick=e=>{const g=e.target.closest('[data-n]');if(!g)return;const n=+g.dataset.n;ensureAudio();if(latch.has(n))noteOff(n,latch);else{if(st.snd&&ac)voice(n,ac.currentTime,.5);noteOn(n,latch)}};
+const QK='awsedftgyhujkolp;';
+addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/SELECT|INPUT/.test(document.activeElement?.tagName||''))return;const k=e.key.toLowerCase(),i=QK.indexOf(k);if(i<0)return;
+ ensureAudio();const n=wlo()+12+i;qmap[k]=n;if(st.snd&&ac)voice(n,ac.currentTime,.5);noteOn(n,qwHeld)});
+addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(qmap[k]==null)return;noteOff(qmap[k],qwHeld);delete qmap[k]});
+addEventListener('blur',()=>{qwHeld.clear();for(const k in qmap)delete qmap[k];evaluate()});
+
+setFl(st.fl===7?7:3);build();midiInit();
+}
+</script>
+</body></html>
