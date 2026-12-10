@@ -89,7 +89,7 @@ select{background:var(--card);color:var(--cr);border-color:var(--ln);width:100%}
 <div class="in">
  <div class="ph"><h2>Every chord in the key</h2><div class="seg"><button id="fl3">Triads</button><button id="fl7">7ths</button></div></div>
  <div class="pal" id="pal"></div>
- <p class="notes">Plug in any USB MIDI keyboard or synth, set Keyboard size to match, and let Chrome use MIDI devices when it asks. A chord counts when exactly its notes are down, in any octave or inversion. The dots show the voicing that moves least from the previous chord, which is the smoothest way to play the loop. If you shift octaves on your keyboard, the drawn keys follow. With no keyboard handy, click keys to latch them, or use A W S E D F T G Y H U J K on your computer keyboard. Clicking a chord in the palette sets it as a one-off target.</p>
+ <p class="notes">Plug in any USB MIDI keyboard or synth, set Keyboard size to match, and let Chrome use MIDI devices when it asks. A chord counts when exactly its notes are down, in any octave or inversion. The dots show the voicing that moves least from the previous chord, which is the smoothest way to play the loop. If you shift octaves on your keyboard, the drawn keys follow. With no keyboard handy, click keys to latch them (they release when the chord is accepted), or use A W S E D F T G Y H U J K on your computer keyboard. Clicking a chord in the palette sets it as a one-off target.</p>
 </div></section>
 
 <script>
@@ -181,7 +181,7 @@ function noteOff(n,set){set.delete(n);evaluate()}
 function evaluate(){const h=counted(),H=new Set(h.map(n=>n%12)),c=tgt().c;
  const ok=h.length>0&&[...H].every(p=>c.pcs.includes(p))&&c.pcs.every(p=>H.has(p)||c.opt.includes(p));
  clearTimeout(advT);if(!ok)armed=true;else if(armed)advT=setTimeout(()=>{armed=false;success()},120);draw()}
-function success(){lastOk=performance.now();if(ovr)ovr=null;else if(++step>=chords.length){step=0;loops++;if(loopStart!=null)lastLoop=(performance.now()-loopStart)/1000;loopStart=null}
+function success(){lastOk=performance.now();latch.clear();if(ovr)ovr=null;else if(++step>=chords.length){step=0;loops++;if(loopStart!=null)lastLoop=(performance.now()-loopStart)/1000;loopStart=null}
  const kb=$('kb');kb.classList.remove('hit');void kb.offsetWidth;kb.classList.add('hit');evaluate()}
 
 // sound: small supersaw in the browser, and/or a hardware synth over MIDI
@@ -221,7 +221,7 @@ $('size').innerHTML=SIZES.map(z=>`<option value="${z[0]}">${z[0]} keys (${nm(z[1
 $('size').onchange=e=>{const z=SIZES.find(z=>z[0]===+e.target.value);st.size=z[0];st.base=z[2];save();build()};
 $('key').value=st.key;$('pg').value=st.pg;$('bass').checked=st.bass;$('len').checked=st.len;$('strict').checked=st.strict;$('snd').checked=st.snd;
 $('key').onchange=e=>{st.key=+e.target.value;save();build()};
-$('pg').onchange=e=>{st.pg=+e.target.value;step=0;ovr=null;loopStart=null;save();build()};
+$('pg').onchange=e=>{latch.clear();st.pg=+e.target.value;step=0;ovr=null;loopStart=null;save();build()};
 $('bass').onchange=e=>{st.bass=e.target.checked;save();build()};
 $('len').onchange=e=>{st.len=e.target.checked;save();build()};
 $('strict').onchange=e=>{st.strict=e.target.checked;save();evaluate()};
@@ -230,13 +230,13 @@ $('out').onchange=e=>{st.out=e.target.value;save()};
 const setFl=f=>{st.fl=f;save();$('fl3').className=f===3?'on':'';$('fl7').className=f===7?'on':'';if(ovr){ovr.c=palChord(ovr.d);ovr.v=voiceOne(ovr.c,null).v}if(voic.length)draw()};
 $('fl3').onclick=()=>setFl(3);$('fl7').onclick=()=>setFl(7);
 $('hear').onclick=()=>{ensureAudio();playV(tgt().v,1400)};
-$('reset').onclick=()=>{step=0;loops=0;wrong=0;loopStart=null;lastLoop=null;ovr=null;draw()};
+$('reset').onclick=()=>{latch.clear();step=0;loops=0;wrong=0;loopStart=null;lastLoop=null;ovr=null;draw()};
 $('panic').onclick=()=>{stopListen();allOff();midiHeld.clear();qwHeld.clear();latch.clear();evaluate()};
 $('listen').onclick=()=>{if(listening){stopListen();allOff();return}ensureAudio();listening=true;ovr=null;$('listen').textContent='■ Stop';const bar=2000,L=chords.length;
  for(let r=0;r<2;r++)chords.forEach((c,i)=>lt.push(setTimeout(()=>{step=i;draw();playV(voic[i].v,bar*.92)},(r*L+i)*bar)));
  lt.push(setTimeout(()=>{stopListen();step=0;draw()},2*L*bar))};
-$('prog').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;step=+b.dataset.i;ovr=null;armed=true;ensureAudio();playV(voic[step].v,1200);evaluate()};
-$('pal').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;const d=+b.dataset.d,c=palChord(d);ovr={d,c,v:voiceOne(c,tgt().v.slice(st.bass?1:0)).v};armed=true;ensureAudio();playV(ovr.v,1200);evaluate()};
+$('prog').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;latch.clear();step=+b.dataset.i;ovr=null;armed=true;ensureAudio();playV(voic[step].v,1200);evaluate()};
+$('pal').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;latch.clear();const d=+b.dataset.d,c=palChord(d);ovr={d,c,v:voiceOne(c,tgt().v.slice(st.bass?1:0)).v};armed=true;ensureAudio();playV(ovr.v,1200);evaluate()};
 svg.onclick=e=>{const g=e.target.closest('[data-n]');if(!g)return;const n=+g.dataset.n;ensureAudio();if(latch.has(n))noteOff(n,latch);else{if(st.snd&&ac)voice(n,ac.currentTime,.5);noteOn(n,latch)}};
 const QK='awsedftgyhujkolp;';
 addEventListener('keydown',e=>{if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||/SELECT|INPUT/.test(document.activeElement?.tagName||''))return;const k=e.key.toLowerCase(),i=QK.indexOf(k);if(i<0)return;
