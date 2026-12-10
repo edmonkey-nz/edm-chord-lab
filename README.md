@@ -8,6 +8,7 @@ A browser chord trainer for any MIDI keyboard or synth. Pick a minor key and an 
 
 - Seven progressions: Festival anthem, Trance build, Future bass, Deep house stabs, Dark techno, Outrun and Sus house, in any minor key
 - Voice-led voicings: each chord moves as little as possible from the one before, with an optional left-hand bass root
+- Re-press mode (on by default): every chord must be freshly struck, so keys held over from the last chord don't count. Turn it off to play legato
 - Counts a chord in any octave or inversion, and can treat the 5th as optional on 7th and 9th chords
 - A live chord namer for whatever you're holding
 - A palette of every chord in the key, as triads or 7ths
