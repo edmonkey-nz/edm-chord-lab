@@ -122,7 +122,7 @@ const midiHeld=new Set(),qwHeld=new Set(),latch=new Set(),sent=new Set(),qmap={}
 
 function mk(off,q,ro){const r=(st.key+off)%12,f=off===1||fl(),pcs=[...new Set(Q[q].map(i=>(r+i)%12))];
  const opt=st.len&&pcs.length>=4&&Q[q].includes(7)?[(r+7)%12]:[];
- return{r,q,ro,pcs,opt,name:nm(r,f)+qn(q),notes:Q[q].map(i=>nm(r+i,f)).join(' ')}}
+ return{r,q,ro,pcs,opt,rn:nm(r,f),name:nm(r,f)+qn(q),notes:Q[q].map(i=>nm(r+i,f)).join(' ')}}
 function palChord(d){const k=st.fl===3?3:4,iv=[...Array(k)].map((_,j)=>{const x=d+2*j;return SC[x%7]+12*Math.floor(x/7)-SC[d]});
  const key=iv.map(i=>i%12).sort((a,b)=>a-b).join();
  const q=Object.keys(Q).find(q=>Q[q].length===k&&Q[q].map(i=>i%12).sort((a,b)=>a-b).join()===key);
@@ -147,27 +147,32 @@ function build(){const P=PROGS[st.pg]||PROGS[0];chords=P.c.map(([o,q,ro])=>mk(o,
  for(let pass=0;pass<2;pass++)voic=chords.map(c=>{const r=voiceOne(c,prev);prev=r.up;return r});
  if(step>=chords.length)step=0;if(ovr){ovr.c=palChord(ovr.d);ovr.v=voiceOne(ovr.c,null).v}
  $('tip').textContent=P.t;draw()}
-const tgt=()=>!voic.length?{c:{pcs:[],opt:[],name:'',ro:'',notes:''},v:[]}:ovr?{c:ovr.c,v:ovr.v}:{c:chords[step],v:voic[step].v};
+const tgt=()=>!voic.length?{c:{r:-1,rn:'',pcs:[],opt:[],name:'',ro:'',notes:''},v:[]}:ovr?{c:ovr.c,v:ovr.v}:{c:chords[step],v:voic[step].v};
 const held=()=>[...new Set([...midiHeld,...qwHeld,...latch])].sort((a,b)=>a-b);
 const counted=()=>held().filter(n=>!st.strict||(onAt.get(n)||0)>lastOk);
+// h is sorted low to high. With the bass root on, the lowest key must be the root and the keys above it must cover the chord.
+function judge(h,c){const P=new Set(h.map(n=>n%12)),up=st.bass?h.slice(1):h,U=new Set(up.map(n=>n%12)),cover=S=>c.pcs.every(p=>S.has(p)||c.opt.includes(p));
+ const ok=h.length>0&&[...P].every(p=>c.pcs.includes(p))&&(!st.bass||h[0]%12===c.r)&&cover(U);
+ return{ok,needBass:!ok&&st.bass&&h.length>0&&cover(P)}}
 
 // drawing
 const svg=$('svg'),BLK=[1,3,6,8,10];
-function drawKb(){const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const cn=new Set(counted()),ww=W/[...Array(N())].filter((_,k)=>!BLK.includes((st.base+k)%12)).length,t=tgt(),tv=new Set(t.v),h=new Set(held()),pc=t.c.pcs,r=Math.min(ww*.28,11);let wi=0,wh='',bl='';
+function drawKb(){const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;const cn=new Set(counted()),ww=W/[...Array(N())].filter((_,k)=>!BLK.includes((st.base+k)%12)).length,t=tgt(),tv=new Set(t.v),h=new Set(held()),pc=t.c.pcs,op=t.c.opt,r=Math.min(ww*.28,11);
+ const dot=(n,cx,cy,rr,on)=>{const c=on?'var(--cr)':'var(--bl)';return op.includes(n%12)?`<circle cx="${cx}" cy="${cy}" r="${rr-1.5}" fill="none" stroke="${c}" stroke-width="3"/>`:`<circle cx="${cx}" cy="${cy}" r="${rr}" fill="${c}"/>`};let wi=0,wh='',bl='';
  for(let k=0;k<N();k++){const n=st.base+k,on=h.has(n),fill=on?(!cn.has(n)?'#9b8f88':pc.includes(n%12)?'var(--bl)':'var(--rd)'):'';
   if(!BLK.includes(n%12)){const x=wi*ww;
    wh+=`<g data-n="${n}"><rect x="${x+1}" y="0" width="${ww-2}" height="${H}" rx="6" fill="${fill||'var(--cr)'}"/>`+
-    (tv.has(n)?`<circle cx="${x+ww/2}" cy="${H-30}" r="${r}" fill="${on?'var(--cr)':'var(--bl)'}"/>`:'')+
+    (tv.has(n)?dot(n,x+ww/2,H-30,r,on):'')+
     (n%12===0?`<text x="${x+ww/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="${on?'var(--cr)':'#8a7a70'}">${noteName(n)}</text>`:'')+'</g>';wi++}
   else{const x=wi*ww-ww*.32,bh=H*.6;
    bl+=`<g data-n="${n}"><rect x="${x}" y="0" width="${ww*.64}" height="${bh}" rx="4" fill="${fill||'var(--ink)'}"/>`+
-    (tv.has(n)?`<circle cx="${x+ww*.32}" cy="${bh-18}" r="${Math.min(r,ww*.24)}" fill="${on?'var(--cr)':'var(--bl)'}"/>`:'')+'</g>'}}
+    (tv.has(n)?dot(n,x+ww*.32,bh-18,Math.min(r,ww*.24),on):'')+'</g>'}}
  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=wh+bl}
 function midiStatus(){const ins=ma?[...ma.inputs.values()].filter(i=>i.state==='connected').map(i=>i.name):[],rg=`keys ${noteName(st.base)}–${noteName(st.base+N()-1)}`;
  $('status').textContent=ma?`MIDI in: ${ins.join(', ')||'nothing connected yet'} · ${rg}${last?' · last '+last:''}`:`${err} · ${rg}`}
 function draw(){const t=tgt(),h=held();
- $('name').textContent=t.c.name;$('detail').textContent=`${t.c.ro} · ${t.c.notes}${t.c.opt.length?' (5th optional)':''}`;const cn=counted(),stale=h.filter(n=>!cn.includes(n));$('you').textContent=nameOf(cn);
- $('heldn').textContent=(cn.map(noteName).join(' ')||'\u00a0')+(stale.length?` · lift and re-press ${stale.map(noteName).join(' ')}`:'');
+ $('name').textContent=t.c.name;$('detail').textContent=`${t.c.ro} · ${t.c.notes}${t.c.opt.length?' (5th optional: hollow dot)':''}`;const cn=counted(),stale=h.filter(n=>!cn.includes(n));$('you').textContent=nameOf(cn);
+ $('heldn').textContent=(cn.map(noteName).join(' ')||'\u00a0')+(judge(cn,t.c).needBass?` · add a separate ${t.c.rn} bass note below`:'')+(stale.length?` · lift and re-press ${stale.map(noteName).join(' ')}`:'');
  $('prog').innerHTML=chords.map((c,i)=>`<button class="ch${!ovr&&i===step?' cur':''}${i<step?' done':''}" data-i="${i}"><b>${c.name}</b><span>${c.ro} · ${c.notes}</span></button>`).join('');
  $('pal').innerHTML=SC.map((o,d)=>{const c=palChord(d);return`<button data-d="${d}" class="${ovr&&ovr.d===d?'on':''}"><b>${c.name}</b><span>${c.ro}</span></button>`}).join('');
  $('loops').textContent=loops;$('wrong').textContent=wrong;$('ltime').textContent=lastLoop==null?'–':lastLoop.toFixed(1)+' s';
@@ -178,8 +183,7 @@ const ro=new ResizeObserver(drawKb);ro.observe(svg);
 function fit(n){let b=st.base;while(n<b&&b>=12)b-=12;while(n>b+N()-1&&b<=84)b+=12;if(b!==st.base){st.base=b;save();build()}}
 function noteOn(n,set){fit(n);set.add(n);onAt.set(n,performance.now());if(!tgt().c.pcs.includes(n%12))wrong++;if(loopStart==null)loopStart=performance.now();evaluate()}
 function noteOff(n,set){set.delete(n);evaluate()}
-function evaluate(){const h=counted(),H=new Set(h.map(n=>n%12)),c=tgt().c;
- const ok=h.length>0&&[...H].every(p=>c.pcs.includes(p))&&c.pcs.every(p=>H.has(p)||c.opt.includes(p));
+function evaluate(){const{ok}=judge(counted(),tgt().c);
  clearTimeout(advT);if(!ok)armed=true;else if(armed)advT=setTimeout(()=>{armed=false;success()},120);draw()}
 function success(){lastOk=performance.now();latch.clear();if(ovr)ovr=null;else if(++step>=chords.length){step=0;loops++;if(loopStart!=null)lastLoop=(performance.now()-loopStart)/1000;loopStart=null}
  const kb=$('kb');kb.classList.remove('hit');void kb.offsetWidth;kb.classList.add('hit');evaluate()}
